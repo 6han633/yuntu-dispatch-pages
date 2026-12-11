@@ -99,14 +99,14 @@
             <div class="section-heading">
               <div>
                 <h2 id="orders-heading">运单调度</h2>
-                <p>查看运单状态并快速分配司机</p>
+                <p>指定配送司机，清晰跟踪运单日期、时间与状态</p>
               </div>
               <button class="text-button" id="export-button" title="导出当前运单">导出数据 <span>↗</span></button>
             </div>
             <div class="toolbar">
               <label class="search-box">
                 <span aria-hidden="true">⌕</span>
-                <input id="search-input" type="search" placeholder="搜索运单号、收货人或目的地" />
+                <input id="search-input" type="search" placeholder="搜索运单号、货物、收货人或目的地" />
                 <kbd>/</kbd>
               </label>
               <div class="filter-group">
@@ -135,11 +135,12 @@
               <table>
                 <thead>
                   <tr>
-                    <th>运单信息</th>
-                    <th>收货信息</th>
-                    <th>目的地</th>
+                    <th>运输任务</th>
+                    <th>收货人</th>
+                    <th>送达地点</th>
                     <th>司机 / 车辆</th>
-                    <th>状态</th>
+                    <th>预计送达</th>
+                    <th>当前状态</th>
                     <th>操作</th>
                   </tr>
                 </thead>
@@ -151,7 +152,7 @@
             </div>
             <div class="table-footer">
               <span id="results-count">显示 0 条运单</span>
-              <span class="table-updated"><span class="live-dot"></span> 数据已同步</span>
+              <span class="table-updated"><span class="live-dot"></span> 已保存在本地</span>
             </div>
           </section>
 
@@ -201,6 +202,18 @@
           <label class="field">车辆类型<select name="vehicleType" required><option value="厢式货车">厢式货车</option><option value="冷链货车">冷链货车</option><option value="轻型货车">轻型货车</option><option value="平板货车">平板货车</option></select></label>
         </div>
         <div class="modal-actions"><button class="button button-quiet" type="button" id="cancel-driver-modal">取消</button><button class="button button-primary" type="submit">保存司机</button></div>
+      </form>
+    </dialog>
+    <dialog class="modal" id="dispatch-modal">
+      <form id="dispatch-form">
+        <div class="modal-heading">
+          <div><span class="modal-kicker">手动安排运力</span><h2>选择配送司机</h2></div>
+          <button class="close-button" type="button" id="close-dispatch-modal" aria-label="关闭">×</button>
+        </div>
+        <p class="dispatch-order-summary" id="dispatch-order-summary"></p>
+        <label class="field">可分配司机<select name="driverId" id="dispatch-driver-select" required></select></label>
+        <p class="no-available-drivers" id="no-available-drivers" hidden>目前没有空闲司机，请先添加司机，或完成其他配送任务。</p>
+        <div class="modal-actions"><button class="button button-quiet" type="button" id="cancel-dispatch-modal">取消</button><button class="button button-primary" id="confirm-dispatch-button" type="submit">确认分配</button></div>
       </form>
     </dialog>
     <div class="toast" id="toast" role="status" aria-live="polite"></div>

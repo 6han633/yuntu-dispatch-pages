@@ -14,6 +14,7 @@ const toast = document.querySelector('#toast');
 let orders = [];
 let drivers = [];
 let activeView = 'overview';
+let pendingDispatchOrderId = null;
 let toastTimer;
 
 function showToast(message) {
@@ -60,10 +61,24 @@ function driverFor(order) {
   return drivers.find((driver) => driver.id === order.driverId);
 }
 
+function formatDateTime(value) {
+  if (!value) return '未设置';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return new Intl.DateTimeFormat('zh-CN', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(date);
+}
+
 function filteredOrders() {
   const query = searchInput.value.trim().toLowerCase();
   return orders.filter((order) => {
-    const matchesText = !query || [order.id, order.recipient, order.destination].some((value) => value.toLowerCase().includes(query));
+    const matchesText = !query || [order.id, order.recipient, order.destination, order.cargo].some((value) => value.toLowerCase().includes(query));
     const matchesStatus = statusFilter.value === 'all' || order.status === statusFilter.value;
     const matchesRegion = regionFilter.value === 'all' || order.region === regionFilter.value;
     return matchesText && matchesStatus && matchesRegion;
@@ -75,18 +90,19 @@ function renderOrders() {
   tableBody.innerHTML = visibleOrders.map((order) => {
     const driver = driverFor(order);
     const action = order.status === 'pending'
-      ? `<button class="row-action" data-action="dispatch" data-id="${escapeHtml(order.id)}">分配司机</button>`
+      ? `<button class="row-action" data-action="dispatch" data-id="${escapeHtml(order.id)}">选择司机</button>`
       : order.status === 'transit'
         ? `<button class="row-action" data-action="complete" data-id="${escapeHtml(order.id)}">确认送达</button>`
         : '';
     return `<tr>
-      <td><span class="order-id">${escapeHtml(order.id)}</span><span class="order-meta">${escapeHtml(order.created)} 下单 · ${escapeHtml(order.cargo)}</span></td>
+      <td><span class="cargo-name">${escapeHtml(order.cargo)}</span><span class="order-meta">运单 ${escapeHtml(order.id)}</span><span class="order-meta">创建于 ${escapeHtml(formatDateTime(order.created))}</span></td>
       <td><span class="recipient-name">${escapeHtml(order.recipient)}</span><span class="recipient-phone">${escapeHtml(order.phone)}</span></td>
-      <td><span class="destination" title="${escapeHtml(order.destination)}">${escapeHtml(order.destination)}</span><span class="region-tag">${escapeHtml(order.region)} · 预计 ${escapeHtml(order.eta)}</span></td>
+      <td><span class="destination" title="${escapeHtml(order.destination)}">${escapeHtml(order.destination)}</span><span class="region-tag">${escapeHtml(order.region)}</span></td>
       <td>${driver
         ? `<div class="driver-cell"><span class="driver-avatar">${escapeHtml(driver.name.slice(0, 1))}</span><span class="driver-info"><strong>${escapeHtml(driver.name)}</strong><small>${escapeHtml(driver.vehicle)}</small></span></div>`
         : '<div class="driver-cell"><span class="driver-avatar unassigned">?</span><span class="driver-info"><strong>待分配</strong><small>暂无司机</small></span></div>'}</td>
-      <td><span class="status status-${order.status}">${statusNames[order.status]}</span></td>
+      <td><span class="eta-date">${escapeHtml(formatDateTime(order.eta))}</span></td>
+      <td><span class="status status-${order.status}">${statusNames[order.status]}</span><span class="status-time">更新于 ${escapeHtml(formatDateTime(order.updatedAt || order.created))}</span></td>
       <td class="action-cell">${action}<button class="row-action row-action-danger" data-action="delete" data-id="${escapeHtml(order.id)}">删除</button></td>
     </tr>`;
   }).join('');
@@ -142,9 +158,22 @@ function setView(view) {
   document.querySelectorAll('.nav-item').forEach((item) => item.classList.toggle('active', item.dataset.view === view));
 }
 
-function availableDriver() {
+function availableDrivers() {
   const activeDriverIds = new Set(orders.filter((order) => order.driverId && order.status === 'transit').map((order) => order.driverId));
-  return drivers.find((driver) => !activeDriverIds.has(driver.id));
+  return drivers.filter((driver) => !activeDriverIds.has(driver.id));
+}
+
+function openDispatchDialog(order) {
+  pendingDispatchOrderId = order.id;
+  const available = availableDrivers();
+  const select = document.querySelector('#dispatch-driver-select');
+  select.innerHTML = available.map((driver) =>
+    `<option value="${escapeHtml(driver.id)}">${escapeHtml(driver.name)} · ${escapeHtml(driver.vehicle)} · ${escapeHtml(driver.vehicleType)}</option>`,
+  ).join('');
+  document.querySelector('#dispatch-order-summary').textContent = `${order.cargo} · ${order.destination}`;
+  document.querySelector('#no-available-drivers').hidden = available.length > 0;
+  document.querySelector('#confirm-dispatch-button').disabled = available.length === 0;
+  document.querySelector('#dispatch-modal').showModal();
 }
 
 tableBody.addEventListener('click', (event) => {
@@ -153,20 +182,10 @@ tableBody.addEventListener('click', (event) => {
   const order = orders.find((item) => item.id === button.dataset.id);
   if (!order) return;
   if (button.dataset.action === 'dispatch') {
-    const driver = availableDriver();
-    if (!driver) {
-      showToast(drivers.length ? '当前没有空闲司机，请先完成其他配送' : '请先添加司机和车辆');
-      return;
-    }
-    order.driverId = driver.id;
-    order.status = 'transit';
-    if (saveData()) {
-      renderOrders();
-      renderDrivers();
-      showToast(`已分配给${driver.name}，运单开始配送`);
-    }
+    openDispatchDialog(order);
   } else if (button.dataset.action === 'complete') {
     order.status = 'completed';
+    order.updatedAt = new Date().toISOString();
     if (saveData()) {
       renderOrders();
       renderDrivers();
@@ -186,7 +205,15 @@ document.querySelectorAll('.nav-item').forEach((item) => item.addEventListener('
 searchInput.addEventListener('input', renderOrders);
 statusFilter.addEventListener('change', renderOrders);
 regionFilter.addEventListener('change', renderOrders);
-document.querySelector('#new-order-button').addEventListener('click', () => document.querySelector('#order-modal').showModal());
+document.querySelector('#new-order-button').addEventListener('click', () => {
+  const etaInput = document.querySelector('#order-form [name="eta"]');
+  if (!etaInput.value) {
+    const defaultEta = new Date(Date.now() + 60 * 60 * 1000);
+    defaultEta.setMinutes(Math.ceil(defaultEta.getMinutes() / 15) * 15, 0, 0);
+    etaInput.value = new Date(defaultEta.getTime() - defaultEta.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  }
+  document.querySelector('#order-modal').showModal();
+});
 document.querySelector('#close-modal').addEventListener('click', () => document.querySelector('#order-modal').close());
 document.querySelector('#cancel-modal').addEventListener('click', () => document.querySelector('#order-modal').close());
 
@@ -195,6 +222,7 @@ document.querySelector('#order-form').addEventListener('submit', (event) => {
   const formElement = event.currentTarget;
   const form = new FormData(formElement);
   const etaDate = new Date(form.get('eta'));
+  const createdAt = new Date().toISOString();
   const id = `YT${new Date().toISOString().slice(0, 10).replaceAll('-', '')}${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
   orders.unshift({
     id,
@@ -203,10 +231,11 @@ document.querySelector('#order-form').addEventListener('submit', (event) => {
     region: form.get('region'),
     destination: form.get('destination').trim(),
     cargo: form.get('cargo').trim(),
-    eta: etaDate.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false }),
+    eta: etaDate.toISOString(),
     driverId: null,
     status: 'pending',
-    created: new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false }),
+    created: createdAt,
+    updatedAt: createdAt,
   });
   if (saveData()) {
     formElement.reset();
@@ -220,6 +249,34 @@ document.querySelector('#order-form').addEventListener('submit', (event) => {
 document.querySelector('#new-driver-button').addEventListener('click', () => document.querySelector('#driver-modal').showModal());
 document.querySelector('#close-driver-modal').addEventListener('click', () => document.querySelector('#driver-modal').close());
 document.querySelector('#cancel-driver-modal').addEventListener('click', () => document.querySelector('#driver-modal').close());
+
+function closeDispatchDialog() {
+  pendingDispatchOrderId = null;
+  document.querySelector('#dispatch-modal').close();
+}
+
+document.querySelector('#close-dispatch-modal').addEventListener('click', closeDispatchDialog);
+document.querySelector('#cancel-dispatch-modal').addEventListener('click', closeDispatchDialog);
+document.querySelector('#dispatch-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const driverId = document.querySelector('#dispatch-driver-select').value;
+  const driver = drivers.find((item) => item.id === driverId);
+  const order = orders.find((item) => item.id === pendingDispatchOrderId);
+  if (!driver || !order || order.status !== 'pending' || !availableDrivers().some((item) => item.id === driver.id)) {
+    showToast('司机状态已变化，请重新选择');
+    closeDispatchDialog();
+    return;
+  }
+  order.driverId = driver.id;
+  order.status = 'transit';
+  order.updatedAt = new Date().toISOString();
+  if (saveData()) {
+    closeDispatchDialog();
+    renderOrders();
+    renderDrivers();
+    showToast(`已分配给${driver.name}，运单开始配送`);
+  }
+});
 
 document.querySelector('#driver-form').addEventListener('submit', (event) => {
   event.preventDefault();
@@ -254,6 +311,7 @@ document.querySelector('#driver-grid').addEventListener('click', (event) => {
     if (order.driverId === driver.id && order.status === 'transit') {
       order.driverId = null;
       order.status = 'pending';
+      order.updatedAt = new Date().toISOString();
     } else if (order.driverId === driver.id) {
       order.driverId = null;
     }
@@ -267,10 +325,10 @@ document.querySelector('#driver-grid').addEventListener('click', (event) => {
 });
 
 document.querySelector('#export-button').addEventListener('click', () => {
-  const rows = [['运单号', '收货人', '联系电话', '目的地', '区域', '货物', '预计送达', '司机', '状态']];
+  const rows = [['运单号', '创建时间', '收货人', '联系电话', '目的地', '区域', '货物', '预计送达时间', '司机', '状态', '状态更新时间']];
   filteredOrders().forEach((order) => {
     const driver = driverFor(order);
-    rows.push([order.id, order.recipient, order.phone, order.destination, order.region, order.cargo, order.eta, driver?.name ?? '待分配', statusNames[order.status]]);
+    rows.push([order.id, formatDateTime(order.created), order.recipient, order.phone, order.destination, order.region, order.cargo, formatDateTime(order.eta), driver?.name ?? '待分配', statusNames[order.status], formatDateTime(order.updatedAt || order.created)]);
   });
   const csv = `\uFEFF${rows.map((row) => row.map((cell) => `"${String(cell).replaceAll('"', '""')}"`).join(',')).join('\r\n')}`;
   const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
