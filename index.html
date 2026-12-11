@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f5f7fb" />
+    <link rel="icon" href="data:," />
+    <title>云途调度 · 物流调度台</title>
+    <link rel="stylesheet" href="./styles.css" />
+    <script src="./app.js" defer></script>
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar">
+        <a class="brand" href="#" aria-label="云途调度首页">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 32 32" fill="none">
+              <path d="M4 17.5 15.8 5l4.6 4.8L10 20H4v-2.5Z" fill="currentColor" />
+              <path d="m13 22.2 9.8-10.4 5.2 5.4L16.3 29H11l2-6.8Z" fill="currentColor" opacity=".62" />
+            </svg>
+          </span>
+          <span><strong>云途调度</strong><small>LOGISTICS CONTROL</small></span>
+        </a>
+
+        <div class="workspace-label">工作台</div>
+        <nav class="main-nav" aria-label="主导航">
+          <button class="nav-item active" data-view="overview">
+            <span class="nav-icon">▦</span> 调度总览
+          </button>
+          <button class="nav-item" data-view="orders">
+            <span class="nav-icon">▤</span> 运单管理 <span class="nav-count" id="nav-order-count">0</span>
+          </button>
+          <button class="nav-item" data-view="drivers">
+            <span class="nav-icon">♙</span> 司机与车辆
+          </button>
+        </nav>
+
+        <div class="sidebar-bottom">
+          <div class="help-card">
+            <span class="help-icon">✦</span>
+            <strong>调度小贴士</strong>
+            <p>及时分配待调度运单，让每一趟运输都准时出发。</p>
+          </div>
+          <div class="profile">
+            <div class="avatar">管</div>
+            <div><strong>调度管理员</strong><small>系统管理</small></div>
+            <span class="profile-more">···</span>
+          </div>
+        </div>
+      </aside>
+
+      <main class="main-content">
+        <header class="topbar">
+          <div class="breadcrumbs">运营中心 <span>/</span> <strong id="breadcrumb-current">调度总览</strong></div>
+          <div class="topbar-actions">
+            <span class="today-label"><span class="live-dot"></span><span>数据保存在此浏览器</span></span>
+            <button class="icon-button" aria-label="通知" title="通知">♧</button>
+            <div class="top-avatar">管</div>
+          </div>
+        </header>
+
+        <div class="page-wrap">
+          <section class="page-heading">
+            <div>
+              <p class="eyebrow" id="date-label"></p>
+              <h1 id="page-title">调度总览</h1>
+              <p class="page-subtitle" id="page-subtitle">实时掌握运单进度，高效安排每一趟运输。</p>
+            </div>
+            <button class="button button-primary" id="new-order-button">
+              <span class="plus">＋</span> 新建运单
+            </button>
+          </section>
+          <div class="api-error" id="api-error" role="alert" hidden></div>
+
+          <section class="stat-grid" aria-label="运营数据">
+            <article class="stat-card">
+              <div class="stat-top"><span>运单总数</span><span class="stat-icon icon-blue">▤</span></div>
+              <div class="stat-value" id="stat-total">0</div>
+              <div class="stat-foot">系统中已保存的运单</div>
+            </article>
+            <article class="stat-card">
+              <div class="stat-top"><span>待调度</span><span class="stat-icon icon-amber">◷</span></div>
+              <div class="stat-value" id="stat-pending">0</div>
+              <div class="stat-foot">需要安排司机</div>
+            </article>
+            <article class="stat-card">
+              <div class="stat-top"><span>运输中</span><span class="stat-icon icon-violet">↗</span></div>
+              <div class="stat-value" id="stat-transit">0</div>
+              <div class="stat-foot">车辆正在配送</div>
+            </article>
+            <article class="stat-card">
+              <div class="stat-top"><span>已完成</span><span class="stat-icon icon-green">✓</span></div>
+              <div class="stat-value" id="stat-completed">0</div>
+              <div class="stat-foot">已完成的运单数量</div>
+            </article>
+          </section>
+
+          <section class="content-card" id="orders-section">
+            <div class="section-heading">
+              <div>
+                <h2 id="orders-heading">运单调度</h2>
+                <p>查看运单状态并快速分配司机</p>
+              </div>
+              <button class="text-button" id="export-button" title="导出当前运单">导出数据 <span>↗</span></button>
+            </div>
+            <div class="toolbar">
+              <label class="search-box">
+                <span aria-hidden="true">⌕</span>
+                <input id="search-input" type="search" placeholder="搜索运单号、收货人或目的地" />
+                <kbd>/</kbd>
+              </label>
+              <div class="filter-group">
+                <label class="select-wrap">
+                  <span class="sr-only">筛选运单状态</span>
+                  <select id="status-filter">
+                    <option value="all">全部状态</option>
+                    <option value="pending">待调度</option>
+                    <option value="transit">运输中</option>
+                    <option value="completed">已完成</option>
+                  </select>
+                </label>
+                <label class="select-wrap">
+                  <span class="sr-only">筛选运输区域</span>
+                  <select id="region-filter">
+                    <option value="all">全部区域</option>
+                    <option value="华东">华东</option>
+                    <option value="华南">华南</option>
+                    <option value="华北">华北</option>
+                    <option value="西南">西南</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+            <div class="table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>运单信息</th>
+                    <th>收货信息</th>
+                    <th>目的地</th>
+                    <th>司机 / 车辆</th>
+                    <th>状态</th>
+                    <th>操作</th>
+                  </tr>
+                </thead>
+                <tbody id="orders-table-body"></tbody>
+              </table>
+              <div class="empty-state" id="empty-state" hidden>
+                <span>⌕</span><strong>没有找到匹配的运单</strong><p>试试更换关键词或筛选条件</p>
+              </div>
+            </div>
+            <div class="table-footer">
+              <span id="results-count">显示 0 条运单</span>
+              <span class="table-updated"><span class="live-dot"></span> 数据已同步</span>
+            </div>
+          </section>
+
+          <section class="drivers-section" id="drivers-section" hidden>
+            <div class="section-heading">
+              <div><h2>司机与车辆</h2><p>查看当前司机状态及车辆运力</p></div>
+              <button class="button button-primary" id="new-driver-button"><span class="plus">＋</span> 添加司机</button>
+            </div>
+            <div class="driver-grid" id="driver-grid"></div>
+            <div class="empty-state" id="drivers-empty-state" hidden>
+              <span>♙</span><strong>还没有司机信息</strong><p>添加司机和车辆后即可进行运单调度</p>
+            </div>
+          </section>
+
+          <footer class="footer">数据仅保存在当前浏览器，不会上传或与其他人共享。</footer>
+        </div>
+      </main>
+    </div>
+
+    <dialog class="modal" id="order-modal">
+      <form id="order-form">
+        <div class="modal-heading">
+          <div><span class="modal-kicker">新增运输任务</span><h2>新建运单</h2></div>
+          <button class="close-button" type="button" id="close-modal" aria-label="关闭">×</button>
+        </div>
+        <div class="form-grid">
+          <label class="field full-width">收货人姓名<input name="recipient" required maxlength="30" placeholder="例如：王女士" /></label>
+          <label class="field">联系电话<input name="phone" type="tel" required pattern="[0-9+() -]{7,20}" placeholder="请输入联系电话" /></label>
+          <label class="field">目的区域<select name="region" required><option value="华东">华东</option><option value="华南">华南</option><option value="华北">华北</option><option value="西南">西南</option></select></label>
+          <label class="field full-width">详细地址<input name="destination" required maxlength="80" placeholder="省 / 市 / 区 / 街道" /></label>
+          <label class="field">货物类型<input name="cargo" required maxlength="30" placeholder="例如：电子配件" /></label>
+          <label class="field">预计送达<input name="eta" type="datetime-local" required /></label>
+        </div>
+        <div class="modal-actions"><button class="button button-quiet" type="button" id="cancel-modal">取消</button><button class="button button-primary" type="submit">创建运单</button></div>
+      </form>
+    </dialog>
+    <dialog class="modal" id="driver-modal">
+      <form id="driver-form">
+        <div class="modal-heading">
+          <div><span class="modal-kicker">运力资源</span><h2>添加司机</h2></div>
+          <button class="close-button" type="button" id="close-driver-modal" aria-label="关闭">×</button>
+        </div>
+        <div class="form-grid">
+          <label class="field">司机姓名<input name="name" required maxlength="30" placeholder="请输入司机姓名" /></label>
+          <label class="field">联系电话<input name="phone" type="tel" required pattern="[0-9+() -]{7,20}" placeholder="请输入联系电话" /></label>
+          <label class="field">车牌号码<input name="vehicle" required maxlength="16" placeholder="例如：沪A·12345" /></label>
+          <label class="field">车辆类型<select name="vehicleType" required><option value="厢式货车">厢式货车</option><option value="冷链货车">冷链货车</option><option value="轻型货车">轻型货车</option><option value="平板货车">平板货车</option></select></label>
+        </div>
+        <div class="modal-actions"><button class="button button-quiet" type="button" id="cancel-driver-modal">取消</button><button class="button button-primary" type="submit">保存司机</button></div>
+      </form>
+    </dialog>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  </body>
+</html>
